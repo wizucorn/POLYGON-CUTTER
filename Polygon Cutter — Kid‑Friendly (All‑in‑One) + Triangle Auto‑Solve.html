@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Polygon Cutter — Kid‑Friendly (All‑in‑One) + Triangle Auto‑Solve</title>
+<style>
+  :root{
+    --bg:#f7fafc; --panel:#ffffff; --ink:#1a202c; --muted:#718096; --accent:#2563eb;
+    --good:#059669; --warn:#d97706; --bad:#dc2626; --grid:#e2e8f0;
+  }
+  *{box-sizing:border-box;font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);}
+  .app{display:grid;grid-template-columns:320px 1fr;grid-template-rows:auto 1fr;height:100vh;}
+  header{grid-column:1/2;padding:12px 16px;background:#fff;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;gap:12px}
+  header h1{font-size:18px;margin:0}
+  .pill{font-size:12px;color:#fff;background:var(--accent);padding:2px 8px;border-radius:999px}
+  aside{grid-row:2;grid-column:1;background:#fff;border-right:1px solid #e5e7eb;overflow:auto;padding:12px}
+  main{grid-row:1 / span 2;grid-column:2;display:grid;grid-template-rows:auto 1fr;min-width:0;background:#fff}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border-bottom:1px solid #e5e7eb;background:#fff}
+  button,select,input[type="number"],input[type="text"]{border:1px solid #d1d5db;border-radius:10px;padding:8px 10px;background:#fff}
+  button{cursor:pointer}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.good{background:var(--good);color:#fff;border-color:var(--good)}
+  button.warn{background:var(--warn);color:#fff;border-color:var(--warn)}
+  button.bad{background:var(--bad);color:#fff;border-color:var(--bad)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .card{border:1px solid #e5e7eb;border-radius:14px;padding:10px;margin-bottom:12px;background:#fff}
+  .row{display:flex;align-items:center;gap:8px}
+  .row>*{flex:1}
+  .muted{color:var(--muted);font-size:12px}
+  .edge-list{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center}
+  .edge-list .idx{font-weight:600}
+  #stage{min-height:560px;background:#fff;position:relative}
+  canvas{position:absolute;inset:0;width:100%;height:100%;background:#fff !important;display:block}
+  .hint{font-size:12px;color:var(--muted)}
+  .small{font-size:12px}
+  .num{width:100%}
+  .section-title{font-weight:700;margin:4px 0 8px 0}
+  .grid-bg{background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px),linear-gradient(to bottom, var(--grid) 1px, transparent 1px); background-size:20px 20px}
+  .badge{display:inline-block;padding:1px 6px;border-radius:999px;background:#eef2ff;color:#3730a3;font-size:11px;margin-left:6px}
+  .label{font-size:12px;color:#muted}
+  .qty-input{width:64px}
+
+  /* Big CREATE buttons for builder */
+  .big-btn{display:block;width:100%;padding:14px 16px;font-size:16px;font-weight:700;border-radius:12px;
+           background:#2563eb;color:#fff;border:1px solid #2563eb; box-shadow: 0 2px 6px rgba(0,0,0,.08); margin-top:6px}
+  .big-btn.warn{background:#d97706;border-color:#d97706}
+  .big-btn.good{background:#059669;border-color:#059669}
+  .big-btn:active{transform:translateY(1px)}
+  .builder-head{font-weight:700;margin-bottom:6px}
+  .builder-row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap: wrap;}
+  .builder-row .num{flex:1}
+  .builder-note{font-size:12px;color:#718096;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Polygon Cutter</h1>
+    <span class="pill">Kid‑Friendly • Chrome</span>
+    <span class="hint">Click to add points · Click first point to close · Drag to tweak</span>
+  </header>
+
+  <aside>
+    <div class="card">
+      <div class="section-title">1) Units & Bed</div>
+      <div class="row">
+        <label class="label">Units</label>
+        <select id="units">
+          <option value="mm">Millimeters (mm)</option>
+          <option value="in">Inches (in)</option>
+        </select>
+      </div>
+      <div class="row">
+        <input id="bedW" type="number" class="num" value="500" step="1"/>
+        <input id="bedH" type="number" class="num" value="300" step="1"/>
+      </div>
+      <div class="hint">Laser bed size (W × H) in selected units.</div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">2) Draw Polygon</div>
+      <div class="row">
+        <button id="btnNew" class="primary">Start New</button>
+        <button id="btnFinish" title="Close polygon" disabled>Close</button>
+        <button id="btnClear" class="bad">Clear All</button>
+      </div>
+      <div class="hint">Tip: Click first point to close automatically.</div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">3) Shape Builders</div>
+      <div class="row">
+        <button id="btnRegOpen" class="primary">Regular Polygon</button>
+        <button id="btnTriOpen" class="good">Triangle (Auto‑Solve)</button>
+      </div>
+      <div id="builderPanel" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">4) Edge Lengths <span class="badge" id="edgeCount">0 edges</span></div>
+      <div id="edges" class="edge-list"></div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap">
+        <label class="label">Uniform Scale</label>
+        <button id="scaleDown">–10%</button>
+        <button id="scaleUp">+10%</button>
+        <input id="scalePct" type="number" class="qty-input" min="10" max="400" step="5" value="100" title="Scale percent">
+        <button id="scaleSet">Apply %</button>
+        <button id="scaleReset" class="bad">Reset</button>
+      </div>
+      <div class="hint">Adjust any edge or use simple scaling. Solver keeps it closed.</div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">5) Parts & Nesting</div>
+      <div class="row">
+        <button id="btnAddPart">Add Current Polygon</button>
+        <input id="qty" class="qty-input" type="number" min="1" step="1" value="1"/>
+        <span class="label">qty</span>
+      </div>
+      <div class="hint">Add one or more copies to the job.</div>
+      <div style="margin-top:8px" class="row">
+        <button id="btnNest" class="good">Nest In Bed</button>
+        <label class="label"><input type="checkbox" id="allowRotate" checked> allow 90° rotate</label>
+      </div>
+      <div id="partsList" class="small"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">6) Export</div>
+      <div class="row">
+        <button id="btnSVG" class="primary">Export SVG</button>
+        <button id="btnDXF" class="primary">Export DXF</button>
+      </div>
+      <div class="hint">Cut lines only. Exports use nested layout when present.</div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Help</div>
+      <div class="small">
+        • Double‑click empty space to pan; wheel to zoom.<br>
+        • Drag vertices to tweak angles.<br>
+        • Edge solver keeps lengths you set and maintains a closed polygon.
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="toolbar">
+      <span class="label">Mode:</span>
+      <button id="modeDraw" class="primary">Draw</button>
+      <button id="modeEdit">Edit</button>
+      <span class="label">Grid:</span>
+      <input id="grid" type="number" min="1" step="1" value="10" style="width:80px"> 
+      <label class="label"><input id="snap" type="checkbox" checked> snap</label>
+    </div>
+    <div id="stage" class="grid-bg">
+      <canvas id="c"></canvas>
+    </div>
+  </main>
+</div>
+
+<script>
+// ===== Canvas basics (compat-safe, no DPR scaling) ===========================
+const canvas = document.getElementById('c');
+const stage = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+function resizeCanvas(){
+  const r = stage.getBoundingClientRect();
+  canvas.width = Math.max(1, Math.floor(r.width));
+  canvas.height = Math.max(1, Math.floor(r.height));
+  draw();
+}
+window.addEventListener('resize', resizeCanvas);
+window.addEventListener('load', ()=>{ setTimeout(resizeCanvas,0); });
+
+// ===== State =================================================================
+let view = {x:20, y:20, z:1};
+let mode = 'draw';
+let poly = [];
+let polyClosed = false;
+let targets = [];
+let dragging = {idx:-1};
+let grid = 10; let snap = true;
+let parts = []; // {pts,bbox,place,rot}
+
+const unitsSel = document.getElementById('units');
+const bedW = document.getElementById('bedW');
+const bedH = document.getElementById('bedH');
+
+function parseToMM(val){ const n=parseFloat(val); return unitsSel.value==='in' ? n*25.4 : n; }
+function mmToDisplay(mm){ return unitsSel.value==='in' ? (mm/25.4).toFixed(2) : mm.toFixed(1); }
+function stepLen(){ return unitsSel.value==='in' ? 0.1 : 1; }
+function distance(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+function centroid(pts){ let x=0,y=0; for(const p of pts){ x+=p.x; y+=p.y; } return {x:x/pts.length, y:y/pts.length}; }
+
+// ===== Drawing ================================================================
+function draw(){
+  // white background
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // bed
+  const W = parseToMM(bedW.value), H = parseToMM(bedH.value);
+  ctx.save();
+  ctx.translate(view.x, view.y);
+  ctx.scale(view.z, view.z);
+  ctx.lineWidth = 1/view.z; ctx.strokeStyle = '#94a3b8';
+  ctx.strokeRect(0,0,W,H);
+  ctx.restore();
+
+  // placed parts (red)
+  renderPlacedParts();
+
+  // current polygon (black outline, blue nodes)
+  ctx.save();
+  ctx.translate(view.x, view.y);
+  ctx.scale(view.z, view.z);
+  if(poly.length){
+    ctx.beginPath(); ctx.moveTo(poly[0].x, poly[0].y);
+    for(let i=1;i<poly.length;i++) ctx.lineTo(poly[i].x, poly[i].y);
+    if(polyClosed) ctx.closePath();
+    ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.5/view.z; ctx.stroke();
+    ctx.fillStyle = '#2563eb';
+    for(const p of poly){ ctx.beginPath(); ctx.arc(p.x,p.y, 4/view.z, 0, Math.PI*2); ctx.fill(); }
+  }
+  ctx.restore();
+}
+
+function toWorld(p){ return {x:(p.x - view.x)/view.z, y:(p.y - view.y)/view.z}; }
+function snapToGrid(p){ const g=Number(grid); return {x:Math.round(p.x/g)*g, y:Math.round(p.y/g)*g}; }
+function nearestVertex(p, r){ if(!poly.length) return -1; let best=-1, d=1e9; poly.forEach((q,i)=>{const dd=distance(p,q); if(dd<r && dd<d){d=dd; best=i;}}); return best; }
+
+// ===== Interaction (draw/edit) ===============================================
+stage.addEventListener('pointerdown', (e)=>{
+  const w = toWorld({x:e.offsetX, y:e.offsetY});
+  if(mode==='draw'){
+    if(!polyClosed){
+      let p = snap? snapToGrid(w) : w;
+      if(poly.length>2 && Math.hypot(p.x-poly[0].x, p.y-poly[0].y)<8/view.z){ closePolygon(); return; }
+      poly.push(p); draw(); if(btnFinish) btnFinish.disabled = poly.length<3;
+    } else {
+      const idx = nearestVertex(w, 12/view.z);
+      if(idx>=0){ dragging.idx=idx; stage.setPointerCapture(e.pointerId); }
+    }
+  } else {
+    const idx = nearestVertex(w, 12/view.z);
+    if(idx>=0){ dragging.idx=idx; stage.setPointerCapture(e.pointerId); }
+  }
+});
+stage.addEventListener('pointermove', (e)=>{
+  if(dragging.idx>=0){
+    const w = toWorld({x:e.offsetX,y:e.offsetY});
+    poly[dragging.idx] = snap? snapToGrid(w) : w;
+    if(polyClosed) solveToTargets(12);
+    draw();
+  }
+});
+stage.addEventListener('pointerup', ()=>{ dragging.idx=-1; });
+
+// Pan/Zoom
+let panning=false, panStart={x:0,y:0};
+stage.addEventListener('dblclick', (e)=>{ panning=true; panStart={x:e.clientX - view.x, y:e.clientY - view.y}; });
+window.addEventListener('pointermove', (e)=>{ if(panning){ view.x = e.clientX - panStart.x; view.y = e.clientY - panStart.y; draw(); }});
+window.addEventListener('pointerup', ()=>{ panning=false; });
+stage.addEventListener('wheel', (e)=>{ e.preventDefault(); const k = Math.exp(-e.deltaY*0.001);
+  const s={x:e.offsetX,y:e.offsetY}; const before = toWorld(s); view.z*=k; const after=toWorld(s);
+  view.x += (s.x - after.x*view.z) - (s.x - before.x*view.z);
+  view.y += (s.y - after.y*view.z) - (s.y - before.y*view.z); draw();
+},{passive:false});
+
+function closePolygon(){
+  if(poly.length<3) return;
+  polyClosed = true; targets = [];
+  for(let i=0;i<poly.length;i++){ const a=poly[i], b=poly[(i+1)%poly.length]; targets.push(distance(a,b)); }
+  buildEdgeUI(); if(btnFinish) btnFinish.disabled = true; draw();
+  snapshotBase();
+}
+
+// ===== Solver & Edge UI ======================================================
+function solveToTargets(iter=16){
+  if(!polyClosed || poly.length<3) return;
+  const c0 = centroid(poly);
+  for(let k=0;k<iter;k++){
+    for(let i=0;i<poly.length;i++){
+      const j=(i+1)%poly.length;
+      const p = poly[i]; const q = poly[j];
+      const dx = q.x-p.x, dy = q.y-p.y; const L = Math.hypot(dx,dy) || 1e-6;
+      const t = targets[i]; const diff = (L - t);
+      const nx = dx/L, ny = dy/L; const corr = diff*0.5;
+      p.x += nx*corr; p.y += ny*corr;
+      q.x -= nx*corr; q.y -= ny*corr;
+    }
+  }
+  const c1 = centroid(poly); const dx=c1.x-c0.x, dy=c1.y-c0.y;
+  for(let i=0;i<poly.length;i++){ poly[i].x -= dx; poly[i].y -= dy; }
+}
+
+const edgesEl = document.getElementById('edges');
+const edgeCountEl = document.getElementById('edgeCount');
+function buildEdgeUI(){
+  edgesEl.innerHTML='';
+  edgeCountEl.textContent = `${targets.length} ${targets.length===1?'edge':'edges'}`;
+  if(!polyClosed){ edgesEl.innerHTML = '<div class="muted">Close a polygon first.</div>'; return; }
+  targets.forEach((t, i)=>{
+    const rowIdx = document.createElement('div'); rowIdx.textContent = `Edge ${i+1}`; rowIdx.className='idx';
+    const input = document.createElement('input'); input.type='number'; input.className='num'; input.step='0.1'; input.value = mmToDisplay(t);
+    const btns = document.createElement('div');
+    const shorter = document.createElement('button'); shorter.textContent='–';
+    const longer = document.createElement('button'); longer.textContent='+';
+    btns.appendChild(shorter); btns.appendChild(longer);
+    edgesEl.appendChild(rowIdx); edgesEl.appendChild(input); edgesEl.appendChild(btns);
+    function setFromUI(val){
+      const mm = parseToMM(val); if(!isFinite(mm) || mm<=0) return;
+      targets[i] = mm; solveToTargets(16); draw();
+    }
+    input.addEventListener('change', ()=>setFromUI(input.value));
+    shorter.addEventListener('click', ()=>{ input.value = (+input.value - stepLen()).toFixed(2); setFromUI(input.value); });
+    longer.addEventListener('click', ()=>{ input.value = (+input.value + stepLen()).toFixed(2); setFromUI(input.value); });
+  });
+}
+
+// ===== Simple scaling (baseline-based) =======================================
+let basePoly=null, baseTargets=null;
+function snapshotBase(){
+  if(!polyClosed || poly.length<3) return;
+  basePoly = poly.map(p=>({x:p.x,y:p.y}));
+  baseTargets = targets.slice();
+  const scalePctEl = document.getElementById('scalePct'); if(scalePctEl) scalePctEl.value = 100;
+}
+function scaleFromBase(factor){
+  if(!basePoly || !polyClosed) return;
+  const c = centroid(basePoly);
+  poly = basePoly.map(p=>({x: c.x + (p.x-c.x)*factor, y: c.y + (p.y-c.y)*factor}));
+  targets = baseTargets.map(t=>t*factor);
+  solveToTargets(12); buildEdgeUI(); draw();
+}
+
+// ===== Parts & Nesting =======================================================
+function clonePts(pts){ return pts.map(p=>({x:p.x,y:p.y})); }
+function computeBBox(pts){
+  let minx=Infinity,miny=Infinity,maxx=-Infinity,maxy=-Infinity;
+  for(const p of pts){ if(p.x<minx)minx=p.x; if(p.y<miny)miny=p.y; if(p.x>maxx)maxx=p.x; if(p.y>maxy)maxy=p.y; }
+  return {x:minx,y:miny,w:maxx-minx,h:maxy-miny};
+}
+function renderPlacedParts(){
+  if(!parts.length || !parts.some(p=>p.place)) return;
+  ctx.save();
+  ctx.translate(view.x, view.y); ctx.scale(view.z, view.z);
+  ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 0.6/view.z;
+  for(const prt of parts){
+    if(!prt.place) continue;
+    const pts = clonePts(prt.pts);
+    if(prt.rot){
+      const c = centroid(pts); for(const v of pts){ const dx=v.x-c.x, dy=v.y-c.y; v.x=c.x - dy; v.y=c.y + dx; }
+    }
+    ctx.beginPath(); ctx.moveTo(pts[0].x + prt.place.x, pts[0].y + prt.place.y);
+    for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x + prt.place.x, pts[i].y + prt.place.y);
+    ctx.closePath(); ctx.stroke();
+  }
+  ctx.restore();
+}
+function addPart(qty){
+  if(!polyClosed){ alert('Close or create a polygon first.'); return; }
+  const pts = clonePts(poly);
+  const bbox = computeBBox(pts);
+  for(let i=0;i<qty;i++){ parts.push({pts:clonePts(pts), bbox:{...bbox}, place:null, rot:false}); }
+  renderPartsList(); draw();
+}
+function renderPartsList(){
+  const partsList = document.getElementById('partsList');
+  if(!parts.length){ partsList.innerHTML='<span class="muted">No parts added.</span>'; return; }
+  partsList.innerHTML = parts.map((p,i)=>`#${i+1} ${Math.round(p.bbox.w)}×${Math.round(p.bbox.h)} mm`).join('<br>');
+}
+function nest(){
+  if(!parts.length){ alert('No parts to nest. Add parts first.'); return; }
+  const bedw = parseToMM(bedW.value), bedh = parseToMM(bedH.value);
+  const allow = document.getElementById('allowRotate').checked;
+  const items = parts.map((p,i)=>({i, w:p.bbox.w, h:p.bbox.h}));
+  items.sort((a,b)=> Math.max(b.w,b.h) - Math.max(a.w,a.h));
+  let x=0,y=0,rowH=0; const pad=3;
+  for(const prt of parts){ prt.place=null; prt.rot=false; }
+  for(const it of items){
+    let w=it.w, h=it.h, rot=false;
+    if(allow && h>w){ rot=true; [w,h]=[h,w]; }
+    if(x + w + pad > bedw){ x=0; y += rowH + pad; rowH=0; }
+    if(y + h + pad > bedh){ break; }
+    const p = parts[it.i];
+    p.place = {x: x - p.bbox.x + pad, y: y - p.bbox.y + pad};
+    p.rot = rot;
+    x += w + pad; rowH = Math.max(rowH, h);
+  }
+  draw(); renderPartsList();
+}
+
+// ===== Export (Chrome‑friendly) ==============================================
+function collectPlacedPolylines(){
+  const out=[];
+  if(parts.length && parts.some(p=>p.place)){
+    for(const p of parts){
+      if(!p.place) continue;
+      const pts = p.pts.map(q=>({x:q.x,y:q.y}));
+      if(p.rot){ const c = centroid(pts); for(const v of pts){ const dx=v.x-c.x, dy=v.y-c.y; v.x=c.x - dy; v.y=c.y + dx; } }
+      out.push(pts.map(q=>({x:q.x + p.place.x, y:q.y + p.place.y})));
+    }
+  } else if(polyClosed && poly.length>=3){
+    out.push(poly.map(q=>({x:q.x, y:q.y})));
+  }
+  return out;
+}
+function dedupeSegments(paths, precisionPow){
+  const map=new Map();
+  const key=(a,b)=>{
+    const k=(p)=>`${Math.round(p.x*10**precisionPow)}_${Math.round(p.y*10**precisionPow)}`;
+    const A=k(a), B=k(b); return A<B? `${A}:${B}` : `${B}:${A}`;
+  };
+  for(const pts of paths){
+    for(let i=0;i<pts.length;i++){
+      const a=pts[i], b=pts[(i+1)%pts.length];
+      map.set(key(a,b), {a:{x:a.x,y:a.y}, b:{x:b.x,y:b.y}});
+    }
+  }
+  return [...map.values()];
+}
+function exportSVG(){
+  const W = parseToMM(bedW.value), H = parseToMM(bedH.value);
+  const paths = collectPlacedPolylines();
+  if(paths.length===0){ alert('Nothing to export. Add parts or create a polygon.'); return; }
+  const segs = dedupeSegments(paths, 3);
+  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
+  xml += `<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" stroke="#ff0000" fill="none" stroke-width="0.1">`;
+  for(const s of segs){ xml += `<line x1="${s.a.x}" y1="${s.a.y}" x2="${s.b.x}" y2="${s.b.y}"/>`; }
+  xml += `</svg>`;
+  downloadFile('polygon_cuts.svg', xml, 'image/svg+xml;charset=utf-8');
+}
+function exportDXF(){
+  const paths = collectPlacedPolylines();
+  if(paths.length===0){ alert('Nothing to export. Add parts first.'); return; }
+  const segs = dedupeSegments(paths, 3);
+  const nl = '\r\n';
+  let dxf = ['0','SECTION','2','HEADER','9','$ACADVER','1','AC1009','0','ENDSEC','0','SECTION','2','ENTITIES'].join(nl)+nl;
+  for(const s of segs){
+    dxf += ['0','LINE','8','CUT','10',s.a.x.toFixed(4),'20',s.a.y.toFixed(4),'11',s.b.x.toFixed(4),'21',s.b.y.toFixed(4)].join(nl)+nl;
+  }
+  dxf += ['0','ENDSEC','0','EOF'].join(nl)+nl;
+  downloadFile('polygon_cuts.dxf', dxf, 'application/dxf');
+}
+function downloadFile(name, text, mime){
+  const blob = new Blob([text], {type:mime});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 300);
+}
+
+// ===== Builders (big buttons) ================================================
+const builderPanel = document.getElementById('builderPanel');
+
+function regularPanel(){
+  builderPanel.innerHTML = `
+    <div class="builder-head">Regular Polygon</div>
+    <div class="builder-row">
+      <label class="label">Sides</label>
+      <input id="regSides" type="number" class="num" min="3" step="1" value="6"/>
+    </div>
+    <div class="builder-row">
+      <label class="label">Edge length</label>
+      <input id="regLen" type="number" class="num" step="0.1" value="50"/>
+    </div>
+    <button id="btnRegCreate" class="big-btn" autofocus>CREATE REGULAR POLYGON</button>
+    <div class="builder-note">Centered in the bed. All sides equal to the length above.</div>
+  `;
+  const regSides = document.getElementById('regSides');
+  const regLen = document.getElementById('regLen');
+  function create(){
+    const n = Math.max(3, Math.floor(+regSides.value||3));
+    const s = parseToMM(regLen.value||'0');
+    if(!isFinite(s) || s<=0){ alert('Enter a positive edge length.'); return; }
+    const W = parseToMM(bedW.value), H = parseToMM(bedH.value);
+    poly = makeRegularPolygon(n, s, {x:W/2, y:H/2});
+    polyClosed = true; targets = Array(n).fill(s); buildEdgeUI(); draw(); snapshotBase();
+  }
+  document.getElementById('btnRegCreate').onclick = create;
+  builderPanel.querySelectorAll('input').forEach(el=> el.addEventListener('keydown', e=>{ if(e.key==='Enter') create(); }));
+}
+
+function triangleAutoPanel(){
+  builderPanel.innerHTML = `
+    <div class="builder-head">Triangle (Auto‑Solve)</div>
+    <div class="builder-row">
+      <label class="label">A°</label><input id="tA" type="number" class="num" step="any" min="0.001" max="179.999" placeholder="deg">
+      <label class="label">B°</label><input id="tB" type="number" class="num" step="any" min="0.001" max="179.999" placeholder="deg">
+      <label class="label">C°</label><input id="tC" type="number" class="num" step="any" min="0.001" max="179.999" placeholder="deg">
+    </div>
+    <div class="builder-row">
+      <label class="label">a</label><input id="ta" type="number" class="num" step="0.1" placeholder="side (units)">
+      <label class="label">b</label><input id="tb" type="number" class="num" step="0.1" placeholder="side (units)">
+      <label class="label">c</label><input id="tc" type="number" class="num" step="0.1" placeholder="side (units)">
+    </div>
+    <button id="btnTriCreate" class="big-btn good" autofocus>CREATE TRIANGLE</button>
+    <div id="triStatus" class="builder-note"></div>
+  `;
+
+  const tA = document.getElementById('tA'), tB=document.getElementById('tB'), tC=document.getElementById('tC');
+  const ta = document.getElementById('ta'), tb=document.getElementById('tb'), tc=document.getElementById('tc');
+  const triStatus = document.getElementById('triStatus');
+
+  function rad(d){ return d*Math.PI/180; }
+  function deg(r){ return r*180/Math.PI; }
+  function clamp(v,lo,hi){ return Math.max(lo, Math.min(hi, v)); }
+  function lawCosAngle(a,b,c){ const cosC=clamp((a*a+b*b-c*c)/(2*a*b), -1, 1); return deg(Math.acos(cosC)); }
+  function lawCosSide(a,b,Cdeg){ const C=rad(Cdeg); return Math.sqrt(a*a + b*b - 2*a*b*Math.cos(C)); }
+  function lawSinSide(a,Adeg,Bdeg){ const A=rad(Adeg), B=rad(Bdeg); return a * Math.sin(B) / Math.sin(A); }
+
+  function getNums(){
+    const g={};
+    const v = id => { const el=document.getElementById(id); const s=el.value.trim(); return s===''? undefined : +s; };
+    g.A=v('tA'); g.B=v('tB'); g.C=v('tC'); g.a=v('ta'); g.b=v('tb'); g.c=v('tc');
+    // sides in selected units -> convert to mm
+    if(g.a!==undefined) g.a = parseToMM(g.a);
+    if(g.b!==undefined) g.b = parseToMM(g.b);
+    if(g.c!==undefined) g.c = parseToMM(g.c);
+    return g;
+  }
+
+  function solve(g){
+    let {A,B,C,a,b,c} = g;
+    const angCount = [A,B,C].filter(x=>x>0).length;
+    if(angCount>=2 && (A||0)+(B||0)+(C||0) >= 180-1e-9) return {err:'Angles must sum to < 180°.'};
+
+    // SSS
+    if(a>0 && b>0 && c>0){
+      if(a+b<=c||a+c<=b||b+c<=a) return {err:'Triangle inequality violated.'};
+      A=lawCosAngle(b,c,a); B=lawCosAngle(c,a,b); C=180-A-B;
+      return {a,b,c,A,B,C};
+    }
+    // SAS
+    if(a>0 && b>0 && C>0){ c=lawCosSide(a,b,C); if(!(c>0)) return {err:'Invalid SAS.'}; A=deg(Math.asin(clamp(a*Math.sin(rad(C))/c,-1,1))); B=180-A-C; return {a,b,c,A,B,C}; }
+    if(b>0 && c>0 && A>0){ a=lawCosSide(b,c,A); B=deg(Math.asin(clamp(b*Math.sin(rad(A))/a,-1,1))); C=180-A-B; return {a,b,c,A,B,C}; }
+    if(c>0 && a>0 && B>0){ b=lawCosSide(c,a,B); C=deg(Math.asin(clamp(c*Math.sin(rad(B))/b,-1,1))); A=180-B-C; return {a,b,c,A,B,C}; }
+    // ASA
+    if(A>0 && C>0 && b>0 && A+C<180){ B=180-A-C; a=lawSinSide(b,B,A); c=lawSinSide(b,B,C); return {a,b,c,A,B,C}; }
+    if(A>0 && B>0 && c>0 && A+B<180){ C=180-A-B; a=lawSinSide(c,C,A); b=lawSinSide(c,C,B); return {a,b,c,A,B,C}; }
+    if(B>0 && C>0 && a>0 && B+C<180){ A=180-B-C; b=lawSinSide(a,A,B); c=lawSinSide(a,A,C); return {a,b,c,A,B,C}; }
+    // AAS
+    if(A>0 && B>0 && (a>0 || b>0) && A+B<180){ C=180-A-B; if(a>0){ b=lawSinSide(a,A,B); c=lawSinSide(a,A,C);} else { a=lawSinSide(b,B,A); c=lawSinSide(b,B,C);} return {a,b,c,A,B,C}; }
+    if(A>0 && C>0 && (a>0 || c>0) && A+C<180){ B=180-A-C; if(a>0){ c=lawSinSide(a,A,C); b=lawSinSide(a,A,B);} else { a=lawSinSide(c,C,A); b=lawSinSide(c,C,B);} return {a,b,c,A,B,C}; }
+    if(B>0 && C>0 && (b>0 || c>0) && B+C<180){ A=180-B-C; if(b>0){ c=lawSinSide(b,B,C); a=lawSinSide(b,B,A);} else { b=lawSinSide(c,C,B); a=lawSinSide(c,C,A);} return {a,b,c,A,B,C}; }
+
+    return null;
+  }
+
+  function placeTriangle(tri){
+    const {a,b,c} = tri;
+    const A=[0,0], B=[c,0];
+    const x = (b*b - a*a + c*c)/(2*c);
+    const y2 = b*b - x*x; const y = y2>0 ? Math.sqrt(y2) : 0;
+    return {A,B,C:[x,y]};
+  }
+
+  function createTriangle(){
+    const g = getNums();
+    const tri = solve(g);
+    if(!tri){ triStatus.textContent = 'Need more info: enter any SSS / SAS / ASA / AAS combo.'; return; }
+    if(tri.err){ triStatus.textContent = tri.err; return; }
+
+    // Build polygon from placed triangle and center on bed
+    const W = parseToMM(bedW.value), H = parseToMM(bedH.value);
+    const P = placeTriangle(tri); // in mm
+    let pts = [{x:P.A[0],y:P.A[1]},{x:P.B[0],y:P.B[1]},{x:P.C[0],y:P.C[1]}];
+    const cx = (pts[0].x+pts[1].x+pts[2].x)/3, cy = (pts[0].y+pts[1].y+pts[2].y)/3;
+    const dx=W/2-cx, dy=H/2-cy;
+    pts = pts.map(p=>({x:p.x+dx, y:p.y+dy}));
+
+    poly = pts;
+    polyClosed = true;
+    targets = [Math.hypot(pts[1].x-pts[0].x, pts[1].y-pts[0].y),
+               Math.hypot(pts[2].x-pts[1].x, pts[2].y-pts[1].y),
+               Math.hypot(pts[0].x-pts[2].x, pts[0].y-pts[2].y)];
+    buildEdgeUI();
+    draw();
+    snapshotBase();
+    triStatus.textContent = 'Triangle created.';
+  }
+
+  document.getElementById('btnTriCreate').onclick = createTriangle;
+  builderPanel.querySelectorAll('input').forEach(el=> el.addEventListener('keydown', e=>{ if(e.key==='Enter') createTriangle(); }));
+}
+
+function makeRegularPolygon(n, side, center){
+  const R = side / (2*Math.sin(Math.PI/n));
+  const ang0 = -Math.PI/2; const pts=[];
+  for(let k=0;k<n;k++){ const a = ang0 + k*2*Math.PI/n; pts.push({x:center.x + R*Math.cos(a), y:center.y + R*Math.sin(a)}); }
+  return pts;
+}
+
+// Builder open buttons
+const btnRegOpen = document.getElementById('btnRegOpen');
+const btnTriOpen = document.getElementById('btnTriOpen');
+btnRegOpen.onclick = ()=>{ regularPanel(); builderPanel.scrollIntoView({behavior:'smooth', block:'center'}); };
+btnTriOpen.onclick = ()=>{ triangleAutoPanel(); builderPanel.scrollIntoView({behavior:'smooth', block:'center'}); };
+regularPanel(); // show something by default
+
+// ===== Controls & misc =======================================================
+const btnNew = document.getElementById('btnNew');
+const btnFinish = document.getElementById('btnFinish');
+const btnClear = document.getElementById('btnClear');
+const btnAddPart = document.getElementById('btnAddPart');
+const btnNest = document.getElementById('btnNest');
+const qtyInput = document.getElementById('qty');
+const btnSVG = document.getElementById('btnSVG');
+const btnDXF = document.getElementById('btnDXF');
+const modeDraw = document.getElementById('modeDraw');
+const modeEdit = document.getElementById('modeEdit');
+const gridInput = document.getElementById('grid');
+const snapInput = document.getElementById('snap');
+
+if(btnNew) btnNew.addEventListener('click', ()=>{ poly=[]; polyClosed=false; targets=[]; edgesEl.innerHTML=''; draw(); if(btnFinish) btnFinish.disabled=true; });
+if(btnFinish) btnFinish.addEventListener('click', closePolygon);
+if(btnClear) btnClear.addEventListener('click', ()=>{ poly=[]; polyClosed=false; targets=[]; edgesEl.innerHTML=''; parts=[]; document.getElementById('partsList').innerHTML=''; draw(); if(btnFinish) btnFinish.disabled=true; });
+
+if(btnAddPart) btnAddPart.addEventListener('click', ()=>{ const q = Math.max(1, Math.floor(+qtyInput.value||1)); addPart(q); });
+if(btnNest) btnNest.addEventListener('click', nest);
+
+if(btnSVG) btnSVG.addEventListener('click', exportSVG);
+if(btnDXF) btnDXF.addEventListener('click', exportDXF);
+
+modeDraw.addEventListener('click', ()=>{ mode='draw'; modeDraw.classList.add('primary'); modeEdit.classList.remove('primary'); });
+modeEdit.addEventListener('click', ()=>{ mode='edit'; modeEdit.classList.add('primary'); modeDraw.classList.remove('primary'); });
+
+gridInput.addEventListener('change', ()=>{ grid = Math.max(1, Math.floor(+gridInput.value||10)); draw(); });
+snapInput.addEventListener('change', ()=>{ snap = snapInput.checked; });
+
+// Simple scale controls
+const scaleDownBtn = document.getElementById('scaleDown');
+const scaleUpBtn = document.getElementById('scaleUp');
+const scaleSetBtn = document.getElementById('scaleSet');
+const scaleResetBtn = document.getElementById('scaleReset');
+const scalePctEl = document.getElementById('scalePct');
+function applyScalePercent(pct){ if(!polyClosed) return; const factor = Math.max(0.1, Math.min(4, pct/100)); scaleFromBase(factor); }
+if(scaleDownBtn){ scaleDownBtn.onclick = ()=>{ const v=Math.max(10,(parseFloat(scalePctEl.value)||100)-10); scalePctEl.value=v; applyScalePercent(v); }; }
+if(scaleUpBtn){ scaleUpBtn.onclick = ()=>{ const v=Math.min(400,(parseFloat(scalePctEl.value)||100)+10); scalePctEl.value=v; applyScalePercent(v); }; }
+if(scaleSetBtn){ scaleSetBtn.onclick = ()=>{ const v=parseFloat(scalePctEl.value)||100; applyScalePercent(v); }; }
+if(scaleResetBtn){ scaleResetBtn.onclick = ()=>{ if(!basePoly) return; poly=basePoly.map(p=>({x:p.x,y:p.y})); targets=baseTargets.slice(); buildEdgeUI(); draw(); scalePctEl.value=100; }; }
+
+// Units change -> keep view & rebuild edge list
+unitsSel.addEventListener('change', ()=>{ buildEdgeUI(); draw(); });
+
+</script>
+</body>
+</html>
